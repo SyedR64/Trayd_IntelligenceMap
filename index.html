@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1400">
+<title>Trayd / NYC Construction Pipeline Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ── Reset ─────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: #07080f;
+  color: #e2e8f0;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Layout ────────────────────────────────────────────────────────────── */
+.page {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 32px 64px;
+}
+
+/* ── Header ────────────────────────────────────────────────────────────── */
+.site-header {
+  padding: 40px 0 32px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  margin-bottom: 40px;
+}
+.header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.trayd-wordmark {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #3b82f6;
+  margin-bottom: 14px;
+}
+.site-title {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+  color: #f8fafc;
+  margin-bottom: 10px;
+}
+.site-title span { color: #3b82f6; }
+.site-subtitle {
+  font-size: 15px;
+  font-weight: 400;
+  color: #94a3b8;
+  max-width: 620px;
+  line-height: 1.6;
+}
+.header-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 4px;
+}
+.source-tag {
+  background: rgba(59,130,246,0.12);
+  border: 1px solid rgba(59,130,246,0.25);
+  color: #60a5fa;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+.date-tag {
+  font-size: 11px;
+  color: #475569;
+  font-weight: 500;
+}
+.framing-note {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-left: 3px solid #3b82f6;
+  border-radius: 0 8px 8px 0;
+  padding: 16px 20px;
+  font-size: 13.5px;
+  color: #94a3b8;
+  line-height: 1.7;
+  max-width: 900px;
+}
+.framing-note strong { color: #cbd5e1; font-weight: 600; }
+
+/* ── Summary Stats Bar ─────────────────────────────────────────────────── */
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 40px;
+}
+.stat-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 10px;
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+}
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent, #3b82f6);
+}
+.stat-value {
+  font-size: 26px;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1;
+  margin-bottom: 4px;
+  letter-spacing: -0.5px;
+}
+.stat-value.accent { color: var(--accent, #3b82f6); }
+.stat-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #475569;
+}
+
+/* ── Section Layout ────────────────────────────────────────────────────── */
+.section {
+  margin-bottom: 48px;
+}
+.section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.section-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: #3b82f6;
+}
+.section-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #f1f5f9;
+  letter-spacing: -0.2px;
+}
+.section-note {
+  font-size: 12px;
+  color: #475569;
+  margin-left: auto;
+}
+.divider {
+  height: 1px;
+  background: rgba(255,255,255,0.05);
+  margin-bottom: 20px;
+}
+
+/* ── Borough Cards ─────────────────────────────────────────────────────── */
+.borough-cards {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.boro-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px;
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+}
+.boro-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--boro-color, #3b82f6);
+}
+.boro-name {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+.boro-count {
+  font-size: 22px;
+  font-weight: 800;
+  color: #f1f5f9;
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+.boro-pct {
+  font-size: 10.5px;
+  color: #475569;
+  font-weight: 500;
+  margin-top: 3px;
+}
+
+/* ── Map ───────────────────────────────────────────────────────────────── */
+.map-container {
+  position: relative;
+  background: #0d1117;
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 12px;
+  overflow: hidden;
+  height: 500px;
+}
+#filing-map {
+  width: 100%;
+  height: 100%;
+}
+.map-legend {
+  position: absolute;
+  bottom: 20px;
+  left: 16px;
+  z-index: 1000;
+  background: rgba(7,8,15,0.9);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  padding: 12px 14px;
+  backdrop-filter: blur(8px);
+}
+.map-legend-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #64748b;
+  margin-bottom: 8px;
+}
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ── Charts ────────────────────────────────────────────────────────────── */
+.chart-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.chart-panel {
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 12px;
+  padding: 24px;
+}
+.chart-panel-full {
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 12px;
+  padding: 24px;
+}
+.chart-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-bottom: 4px;
+}
+.chart-subtitle {
+  font-size: 11px;
+  color: #475569;
+  margin-bottom: 20px;
+}
+.chart-wrap {
+  position: relative;
+}
+.chart-wrap canvas { display: block; }
+
+/* ── Intelligence Note ─────────────────────────────────────────────────── */
+.intel-panel {
+  background: linear-gradient(135deg, rgba(59,130,246,0.08) 0%, rgba(16,185,129,0.04) 100%);
+  border: 1px solid rgba(59,130,246,0.2);
+  border-radius: 12px;
+  padding: 32px 36px;
+}
+.intel-badge {
+  display: inline-block;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-bottom: 16px;
+}
+.intel-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f1f5f9;
+  margin-bottom: 20px;
+  letter-spacing: -0.2px;
+}
+.intel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.intel-item {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px;
+  padding: 16px 18px;
+}
+.intel-item-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #60a5fa;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.intel-item-title::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #3b82f6;
+  flex-shrink: 0;
+}
+.intel-item-text {
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.65;
+}
+
+/* ── Footer ────────────────────────────────────────────────────────────── */
+.page-footer {
+  border-top: 1px solid rgba(255,255,255,0.05);
+  padding-top: 28px;
+  margin-top: 56px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.footer-left {
+  font-size: 11px;
+  color: #334155;
+  line-height: 1.6;
+}
+.footer-right {
+  font-size: 10px;
+  color: #1e293b;
+  text-align: right;
+}
+
+/* ── Leaflet overrides for dark theme ─────────────────────────────────── */
+.leaflet-tile-pane { filter: brightness(0.6) saturate(0.4) hue-rotate(200deg); }
+.leaflet-popup-content-wrapper {
+  background: #0d1117 !important;
+  border: 1px solid rgba(255,255,255,0.1) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5) !important;
+  color: #e2e8f0 !important;
+  font-family: 'Inter', sans-serif !important;
+}
+.leaflet-popup-tip { background: #0d1117 !important; }
+.leaflet-popup-content { margin: 12px 14px !important; }
+.popup-zip { font-size: 16px; font-weight: 800; color: #f8fafc; margin-bottom: 2px; }
+.popup-boro { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin-bottom: 10px; }
+.popup-count { font-size: 24px; font-weight: 800; color: #3b82f6; line-height: 1; }
+.popup-count-label { font-size: 10px; color: #64748b; margin-top: 2px; font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ── HEADER ─────────────────────────────────────────────────────── -->
+  <header class="site-header">
+    <div class="header-top">
+      <div>
+        <div class="trayd-wordmark">Trayd Intelligence</div>
+        <h1 class="site-title">NYC Construction <span>Pipeline Intelligence</span></h1>
+        <p class="site-subtitle">Design-phase filing activity upstream of permit approval. Where capital is forming before shovels hit the ground.</p>
+      </div>
+      <div class="header-meta">
+        <div class="source-tag">Data: DOB NOW Build Filings</div>
+        <div class="date-tag">Generated April 3, 2026</div>
+        <div class="date-tag">Coverage: April 2024 - March 2026</div>
+      </div>
+    </div>
+    <div class="framing-note">
+      <strong>Why filings are the early signal:</strong> A DOB NOW job application filing is the first formal record that a construction project exists. It appears weeks to months before a permit is approved and far earlier than any procurement activity is visible. High filing volume in a ZIP code reveals where design investment is actively occurring -- architects, engineers, and owners committing to a project path. <strong>This is pipeline intelligence at the source.</strong>
+    </div>
+  </header>
+
+  <!-- ── SUMMARY STATS ───────────────────────────────────────────────── -->
+  <div class="stats-bar">
+    <div class="stat-card" style="--accent:#3b82f6">
+      <div class="stat-value">316,288</div>
+      <div class="stat-label">Filings (Last 24 Months)</div>
+    </div>
+    <div class="stat-card" style="--accent:#10b981">
+      <div class="stat-value">316K</div>
+      <div class="stat-label">Active Projects in Design Phase</div>
+    </div>
+    <div class="stat-card" style="--accent:#8b5cf6">
+      <div class="stat-value">5</div>
+      <div class="stat-label">Boroughs Covered</div>
+    </div>
+    <div class="stat-card" style="--accent:#f59e0b">
+      <div class="stat-value accent">10022</div>
+      <div class="stat-label">Highest Activity ZIP (Midtown East)</div>
+    </div>
+    <div class="stat-card" style="--accent:#3b82f6">
+      <div class="stat-value">13.5K</div>
+      <div class="stat-label">Avg Filings Per Month</div>
+    </div>
+  </div>
+
+  <!-- ── SECTION 1: LOCATION ────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-header">
+      <span class="section-label">01</span>
+      <h2 class="section-title">Location Activity View</h2>
+      <span class="section-note">Top 50 ZIPs by filing volume, April 2024 - March 2026</span>
+    </div>
+    <div class="divider"></div>
+
+    <!-- Borough summary cards -->
+    <div class="borough-cards" id="borough-cards"></div>
+
+    <!-- Leaflet Map -->
+    <div class="map-container">
+      <div id="filing-map"></div>
+      <div class="map-legend">
+        <div class="map-legend-title">Borough</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#3b82f6"></span>Manhattan</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#8b5cf6"></span>Brooklyn</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#10b981"></span>Queens</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#f59e0b"></span>Bronx</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#ef4444"></span>Staten Island</div>
+        <div style="margin-top:10px; border-top:1px solid rgba(255,255,255,0.07); padding-top:10px;">
+          <div class="map-legend-title">Circle size = Filing count</div>
+          <div class="legend-row" style="font-size:10px; color:#64748b;">Click a marker for ZIP detail</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SECTION 2: WORK TYPE ───────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-header">
+      <span class="section-label">02</span>
+      <h2 class="section-title">Work Type Concentration</h2>
+      <span class="section-note">Filing counts by declared work type flag</span>
+    </div>
+    <div class="divider"></div>
+    <div class="chart-grid-2">
+      <div class="chart-panel">
+        <div class="chart-title">Work Type Distribution</div>
+        <div class="chart-subtitle">Filings flagged for each work type (last 24 months)</div>
+        <div class="chart-wrap" style="height:340px">
+          <canvas id="wt-chart"></canvas>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <div class="chart-title">Job Type Breakdown</div>
+        <div class="chart-subtitle">Filing count by project classification (last 24 months)</div>
+        <div class="chart-wrap" style="height:340px">
+          <canvas id="jobtype-chart"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SECTION 3: TIME TREND ─────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-header">
+      <span class="section-label">03</span>
+      <h2 class="section-title">Filing Trend</h2>
+      <span class="section-note">Monthly filing volume, April 2024 - March 2026</span>
+    </div>
+    <div class="divider"></div>
+    <div class="chart-panel-full">
+      <div class="chart-title">Monthly Filings by Job Type</div>
+      <div class="chart-subtitle">Multi-line view: Alteration, New Building, Alteration CO, Full Demolition</div>
+      <div class="chart-wrap" style="height:300px">
+        <canvas id="trend-chart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SECTION 4: TOP ZIPs BAR ───────────────────────────────────── -->
+  <section class="section">
+    <div class="section-header">
+      <span class="section-label">04</span>
+      <h2 class="section-title">Top ZIP Codes by Filing Volume</h2>
+      <span class="section-note">Top 20 most active ZIPs, colored by borough</span>
+    </div>
+    <div class="divider"></div>
+    <div class="chart-panel-full">
+      <div class="chart-title">Filing Concentration by ZIP Code</div>
+      <div class="chart-subtitle">Design-phase project density -- ZIPs with sustained high filing volume are active investment corridors</div>
+      <div class="chart-wrap" style="height:420px">
+        <canvas id="zip-bar-chart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SECTION 5: TRAYD INTELLIGENCE NOTE ────────────────────────── -->
+  <section class="section">
+    <div class="section-header">
+      <span class="section-label">05</span>
+      <h2 class="section-title">Trayd Intelligence Note</h2>
+    </div>
+    <div class="divider"></div>
+    <div class="intel-panel">
+      <div class="intel-badge">Trayd Signal</div>
+      <h3 class="intel-title">How to deploy this signal operationally</h3>
+      <div class="intel-grid">
+        <div class="intel-item">
+          <div class="intel-item-title">GTM Outreach Prioritization</div>
+          <div class="intel-item-text">ZIPs with high filing volume but where Trayd has low contractor coverage are the most actionable outreach targets. Midtown East (10022), Chelsea (10011), and DUMBO/Downtown Brooklyn (11201) show 4,700 to 7,000 filings in 24 months -- meaning hundreds of active project teams are making procurement decisions in these corridors right now.</div>
+        </div>
+        <div class="intel-item">
+          <div class="intel-item-title">Product Signal: Early-Stage Pipeline</div>
+          <div class="intel-item-text">General Construction filings (94,684) and Plumbing filings (64,702) are the dominant work types. These categories have the longest procurement lead times, making them the highest-value signal for connecting GCs and specialty contractors with project owners before bid lists close. March 2026 showed the highest monthly volume in the window at 16,034 filings.</div>
+        </div>
+        <div class="intel-item">
+          <div class="intel-item-title">Implementation Intelligence</div>
+          <div class="intel-item-text">New Building filings trend steadily upward from 753/month in April 2024 to 2,064 in March 2026 -- a 2.7x acceleration. This signals a structural increase in ground-up development entering the design phase. Cross-referencing these filings with permit status reveals which projects are still pre-procurement, identifying the most time-sensitive contractor outreach window.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── FOOTER ─────────────────────────────────────────────────────── -->
+  <footer class="page-footer">
+    <div class="footer-left">
+      Source: NYC Department of Buildings, DOB NOW Build Job Application Filings<br>
+      Data as of April 3, 2026. Filing window: April 2024 through March 2026. 316,288 filings analyzed.
+    </div>
+    <div class="footer-right">
+      Trayd Intelligence<br>
+      Internal use only
+    </div>
+  </footer>
+
+</div>
+
+<!-- ── DATA ────────────────────────────────────────────────────────────── -->
+<script>
+const MAP_DATA = [{"zip":"10022","borough":"MANHATTAN","count":7010,"lat":40.759551,"lon":-73.971176},{"zip":"10019","borough":"MANHATTAN","count":5585,"lat":40.763805,"lon":-73.981762},{"zip":"10011","borough":"MANHATTAN","count":5493,"lat":40.740408,"lon":-73.998358},{"zip":"10003","borough":"MANHATTAN","count":5348,"lat":40.73289,"lon":-73.989757},{"zip":"11201","borough":"BROOKLYN","count":5176,"lat":40.692745,"lon":-73.991148},{"zip":"10001","borough":"MANHATTAN","count":5098,"lat":40.749854,"lon":-73.99459},{"zip":"11215","borough":"BROOKLYN","count":4940,"lat":40.668293,"lon":-73.983753},{"zip":"10013","borough":"MANHATTAN","count":4712,"lat":40.719613,"lon":-74.004718},{"zip":"10036","borough":"MANHATTAN","count":4455,"lat":40.757487,"lon":-73.985468},{"zip":"10014","borough":"MANHATTAN","count":4364,"lat":40.734375,"lon":-74.005662},{"zip":"10016","borough":"MANHATTAN","count":4337,"lat":40.74572,"lon":-73.980479},{"zip":"10017","borough":"MANHATTAN","count":4102,"lat":40.753196,"lon":-73.974919},{"zip":"10023","borough":"MANHATTAN","count":4095,"lat":40.776359,"lon":-73.981991},{"zip":"10065","borough":"MANHATTAN","count":3918,"lat":40.765404,"lon":-73.965724},{"zip":"11101","borough":"QUEENS","count":3872,"lat":40.748649,"lon":-73.940522},{"zip":"10021","borough":"MANHATTAN","count":3859,"lat":40.770298,"lon":-73.962184},{"zip":"10012","borough":"MANHATTAN","count":3774,"lat":40.72496,"lon":-73.998099},{"zip":"11211","borough":"BROOKLYN","count":3663,"lat":40.713751,"lon":-73.952157},{"zip":"10024","borough":"MANHATTAN","count":3638,"lat":40.786682,"lon":-73.975774},{"zip":"10025","borough":"MANHATTAN","count":3517,"lat":40.79668,"lon":-73.967852},{"zip":"11220","borough":"BROOKLYN","count":3373,"lat":40.640757,"lon":-74.011407},{"zip":"11217","borough":"BROOKLYN","count":3334,"lat":40.682553,"lon":-73.979549},{"zip":"10010","borough":"MANHATTAN","count":3169,"lat":40.74061,"lon":-73.987387},{"zip":"11238","borough":"BROOKLYN","count":3051,"lat":40.680546,"lon":-73.963348},{"zip":"10128","borough":"MANHATTAN","count":3040,"lat":40.782533,"lon":-73.953893},{"zip":"10028","borough":"MANHATTAN","count":3036,"lat":40.777337,"lon":-73.955959},{"zip":"11207","borough":"BROOKLYN","count":2986,"lat":40.672761,"lon":-73.892954},{"zip":"11222","borough":"BROOKLYN","count":2949,"lat":40.727402,"lon":-73.952673},{"zip":"10018","borough":"MANHATTAN","count":2914,"lat":40.753288,"lon":-73.988234},{"zip":"11206","borough":"BROOKLYN","count":2895,"lat":40.70123,"lon":-73.942525},{"zip":"11231","borough":"BROOKLYN","count":2876,"lat":40.679726,"lon":-73.998233},{"zip":"10314","borough":"STATEN ISLAND","count":2771,"lat":40.606455,"lon":-74.145865},{"zip":"11221","borough":"BROOKLYN","count":2770,"lat":40.690731,"lon":-73.927564},{"zip":"11212","borough":"BROOKLYN","count":2698,"lat":40.664649,"lon":-73.912081},{"zip":"10027","borough":"MANHATTAN","count":2673,"lat":40.810375,"lon":-73.952807},{"zip":"11205","borough":"BROOKLYN","count":2642,"lat":40.693637,"lon":-73.964682},{"zip":"10002","borough":"MANHATTAN","count":2595,"lat":40.717007,"lon":-73.989462},{"zip":"11219","borough":"BROOKLYN","count":2489,"lat":40.633515,"lon":-73.996163},{"zip":"11354","borough":"QUEENS","count":2426,"lat":40.763396,"lon":-73.829341},{"zip":"11233","borough":"BROOKLYN","count":2326,"lat":40.679115,"lon":-73.920615},{"zip":"10029","borough":"MANHATTAN","count":2313,"lat":40.790857,"lon":-73.946371},{"zip":"11216","borough":"BROOKLYN","count":2298,"lat":40.68123,"lon":-73.949956},{"zip":"11223","borough":"BROOKLYN","count":2250,"lat":40.599218,"lon":-73.971258},{"zip":"11355","borough":"QUEENS","count":2215,"lat":40.75332,"lon":-73.822969},{"zip":"10457","borough":"BRONX","count":2203,"lat":40.847174,"lon":-73.899229},{"zip":"10312","borough":"STATEN ISLAND","count":2168,"lat":40.542652,"lon":-74.177432},{"zip":"10467","borough":"BRONX","count":2146,"lat":40.876657,"lon":-73.866482},{"zip":"11209","borough":"BROOKLYN","count":2134,"lat":40.626306,"lon":-74.028788},{"zip":"11235","borough":"BROOKLYN","count":2122,"lat":40.58189,"lon":-73.952623},{"zip":"11385","borough":"QUEENS","count":2085,"lat":40.704072,"lon":-73.901673}];
+const BAR_DATA = [{"zip":"10022","borough":"MANHATTAN","count":7010,"color":"#3b82f6"},{"zip":"10019","borough":"MANHATTAN","count":5585,"color":"#3b82f6"},{"zip":"10011","borough":"MANHATTAN","count":5493,"color":"#3b82f6"},{"zip":"10003","borough":"MANHATTAN","count":5348,"color":"#3b82f6"},{"zip":"11201","borough":"BROOKLYN","count":5176,"color":"#8b5cf6"},{"zip":"10001","borough":"MANHATTAN","count":5098,"color":"#3b82f6"},{"zip":"11215","borough":"BROOKLYN","count":4940,"color":"#8b5cf6"},{"zip":"10013","borough":"MANHATTAN","count":4712,"color":"#3b82f6"},{"zip":"10036","borough":"MANHATTAN","count":4455,"color":"#3b82f6"},{"zip":"10014","borough":"MANHATTAN","count":4364,"color":"#3b82f6"},{"zip":"10016","borough":"MANHATTAN","count":4337,"color":"#3b82f6"},{"zip":"10017","borough":"MANHATTAN","count":4102,"color":"#3b82f6"},{"zip":"10023","borough":"MANHATTAN","count":4095,"color":"#3b82f6"},{"zip":"10065","borough":"MANHATTAN","count":3918,"color":"#3b82f6"},{"zip":"11101","borough":"QUEENS","count":3872,"color":"#10b981"},{"zip":"10021","borough":"MANHATTAN","count":3859,"color":"#3b82f6"},{"zip":"10012","borough":"MANHATTAN","count":3774,"color":"#3b82f6"},{"zip":"11211","borough":"BROOKLYN","count":3663,"color":"#8b5cf6"},{"zip":"10024","borough":"MANHATTAN","count":3638,"color":"#3b82f6"},{"zip":"10025","borough":"MANHATTAN","count":3517,"color":"#3b82f6"}];
+const WT_CHART = [{"label":"General Construction","count":94684},{"label":"Plumbing","count":64702},{"label":"Mechanical Systems","count":37592},{"label":"Structural","count":25933},{"label":"Sprinkler","count":18521},{"label":"Sidewalk Shed","count":15787},{"label":"Earth Work","count":13543},{"label":"Foundation","count":12686},{"label":"Protection Mech.","count":5548},{"label":"Temp. Place of Assembly","count":2864},{"label":"Place of Assembly","count":2107}];
+const MONTH_LABELS = ["2024-04","2024-05","2024-06","2024-07","2024-08","2024-09","2024-10","2024-11","2024-12","2025-01","2025-02","2025-03","2025-04","2025-05","2025-06","2025-07","2025-08","2025-09","2025-10","2025-11","2025-12","2026-01","2026-02","2026-03"];
+const MONTH_COUNTS = [13611,14133,12312,13789,13573,12787,14160,12023,11289,12144,11732,14022,13993,13873,13399,14197,13330,13708,13970,11990,12845,11770,10953,16034];
+const BYTYPE_SERIES = {"Alteration":[11260,11443,10092,11290,11138,10322,11447,9585,8948,9749,9206,10967,10952,10743,10510,11010,10352,10510,10899,9278,9629,8769,8016,11574],"New Building":[753,879,824,915,809,866,1041,828,877,810,879,1083,1135,1075,1029,1242,1193,1289,1217,1025,1361,1240,1281,2064],"Alteration CO":[898,1029,794,995,965,936,927,853,830,984,1067,1200,1113,1178,1044,1123,997,1046,1027,961,1059,1021,926,1420],"Full Demolition":[161,193,169,141,174,144,182,186,181,204,172,228,212,192,185,230,237,203,217,206,230,228,242,226]};
+const BOROUGH_CARDS = [{"name":"Manhattan","count":115965,"color":"#3b82f6"},{"name":"Brooklyn","count":87071,"color":"#8b5cf6"},{"name":"Queens","count":63433,"color":"#10b981"},{"name":"Bronx","count":32563,"color":"#f59e0b"},{"name":"Staten Island","count":17256,"color":"#ef4444"}];
+const TOTAL_RECENT = 316288;
+const DATA_DATE = '2026-04-03';
+</script>
+
+<!-- ── RENDER ───────────────────────────────────────────────────────────── -->
+<script>
+// ── Borough Cards ─────────────────────────────────────────────────────────
+const boroContainer = document.getElementById('borough-cards');
+BOROUGH_CARDS.forEach(b => {
+  const pct = ((b.count / TOTAL_RECENT) * 100).toFixed(1);
+  const el = document.createElement('div');
+  el.className = 'boro-card';
+  el.style.setProperty('--boro-color', b.color);
+  el.innerHTML = `
+    <div class="boro-name">${b.name}</div>
+    <div class="boro-count">${b.count.toLocaleString()}</div>
+    <div class="boro-pct">${pct}% of filings</div>
+  `;
+  boroContainer.appendChild(el);
+});
+
+// ── Leaflet Map ───────────────────────────────────────────────────────────
+const map = L.map('filing-map', {
+  center: [40.73, -73.97],
+  zoom: 11,
+  zoomControl: true,
+  attributionControl: true
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors',
+  maxZoom: 18
+}).addTo(map);
+
+const maxCount = Math.max(...MAP_DATA.map(d => d.count));
+
+const boroColors = {
+  'MANHATTAN': '#3b82f6',
+  'BROOKLYN': '#8b5cf6',
+  'QUEENS': '#10b981',
+  'BRONX': '#f59e0b',
+  'STATEN ISLAND': '#ef4444'
+};
+
+MAP_DATA.forEach(d => {
+  const radius = 8 + (d.count / maxCount) * 34;
+  const color = boroColors[d.borough] || '#64748b';
+  const circle = L.circleMarker([d.lat, d.lon], {
+    radius: radius,
+    fillColor: color,
+    color: color,
+    weight: 1.5,
+    opacity: 0.85,
+    fillOpacity: 0.35
+  }).addTo(map);
+
+  circle.bindPopup(`
+    <div class="popup-zip">${d.zip}</div>
+    <div class="popup-boro">${d.borough.charAt(0) + d.borough.slice(1).toLowerCase()}</div>
+    <div class="popup-count">${d.count.toLocaleString()}</div>
+    <div class="popup-count-label">Filings (Apr 2024 - Mar 2026)</div>
+  `);
+});
+
+// ── Work Type Chart ───────────────────────────────────────────────────────
+const wtCtx = document.getElementById('wt-chart').getContext('2d');
+const wtColors = [
+  '#3b82f6','#60a5fa','#93c5fd','#2563eb',
+  '#8b5cf6','#a78bfa','#c4b5fd',
+  '#10b981','#34d399','#6ee7b7',
+  '#f59e0b'
+];
+
+new Chart(wtCtx, {
+  type: 'bar',
+  data: {
+    labels: WT_CHART.map(d => d.label),
+    datasets: [{
+      data: WT_CHART.map(d => d.count),
+      backgroundColor: wtColors,
+      borderRadius: 4,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0d1117',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        titleColor: '#f8fafc',
+        bodyColor: '#94a3b8',
+        padding: 10,
+        callbacks: {
+          label: ctx => ` ${ctx.raw.toLocaleString()} filings`
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(255,255,255,0.04)' },
+        ticks: { color: '#475569', font: { size: 10 } },
+        border: { color: 'rgba(255,255,255,0.06)' }
+      },
+      y: {
+        grid: { display: false },
+        ticks: { color: '#94a3b8', font: { size: 11 } },
+        border: { display: false }
+      }
+    }
+  }
+});
+
+// ── Job Type Donut ────────────────────────────────────────────────────────
+const jtCtx = document.getElementById('jobtype-chart').getContext('2d');
+const jtLabels = ['Alteration', 'New Building', 'Alteration CO', 'ALT-CO / New Bldg', 'No Work', 'Full Demolition'];
+const jtCounts = [248161, 25787, 24450, 8165, 4971, 4754];
+const jtColors = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#64748b','#ef4444'];
+
+new Chart(jtCtx, {
+  type: 'doughnut',
+  data: {
+    labels: jtLabels,
+    datasets: [{
+      data: jtCounts,
+      backgroundColor: jtColors,
+      borderColor: '#07080f',
+      borderWidth: 3,
+      hoverOffset: 6
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '62%',
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: {
+          color: '#64748b',
+          font: { size: 11 },
+          padding: 14,
+          boxWidth: 10,
+          boxHeight: 10
+        }
+      },
+      tooltip: {
+        backgroundColor: '#0d1117',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        titleColor: '#f8fafc',
+        bodyColor: '#94a3b8',
+        padding: 10,
+        callbacks: {
+          label: ctx => ` ${ctx.raw.toLocaleString()} (${((ctx.raw/TOTAL_RECENT)*100).toFixed(1)}%)`
+        }
+      }
+    }
+  }
+});
+
+// ── Trend Line Chart ──────────────────────────────────────────────────────
+const trendCtx = document.getElementById('trend-chart').getContext('2d');
+const typeColors = {
+  'Alteration': '#3b82f6',
+  'New Building': '#10b981',
+  'Alteration CO': '#8b5cf6',
+  'Full Demolition': '#ef4444'
+};
+
+const shortLabels = MONTH_LABELS.map(m => {
+  const [yr, mo] = m.split('-');
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${months[parseInt(mo)-1]} ${yr.slice(2)}`;
+});
+
+const trendDatasets = Object.entries(BYTYPE_SERIES).map(([name, vals]) => ({
+  label: name,
+  data: vals,
+  borderColor: typeColors[name] || '#64748b',
+  backgroundColor: typeColors[name]+'22',
+  borderWidth: 2,
+  pointRadius: 2.5,
+  pointHoverRadius: 5,
+  tension: 0.35,
+  fill: false
+}));
+
+new Chart(trendCtx, {
+  type: 'line',
+  data: { labels: shortLabels, datasets: trendDatasets },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: {
+        position: 'top',
+        align: 'end',
+        labels: {
+          color: '#64748b',
+          font: { size: 11 },
+          padding: 16,
+          boxWidth: 20,
+          boxHeight: 2,
+          usePointStyle: false
+        }
+      },
+      tooltip: {
+        backgroundColor: '#0d1117',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        titleColor: '#94a3b8',
+        bodyColor: '#cbd5e1',
+        padding: 12,
+        callbacks: {
+          label: ctx => ` ${ctx.dataset.label}: ${ctx.raw.toLocaleString()}`
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(255,255,255,0.03)' },
+        ticks: { color: '#475569', font: { size: 9.5 }, maxRotation: 45 },
+        border: { color: 'rgba(255,255,255,0.05)' }
+      },
+      y: {
+        grid: { color: 'rgba(255,255,255,0.04)' },
+        ticks: { color: '#475569', font: { size: 10 }, callback: v => v.toLocaleString() },
+        border: { color: 'rgba(255,255,255,0.05)' }
+      }
+    }
+  }
+});
+
+// ── ZIP Bar Chart ─────────────────────────────────────────────────────────
+const zipCtx = document.getElementById('zip-bar-chart').getContext('2d');
+
+new Chart(zipCtx, {
+  type: 'bar',
+  data: {
+    labels: BAR_DATA.map(d => `${d.zip}\n${d.borough.charAt(0)+d.borough.slice(1).toLowerCase()}`),
+    datasets: [{
+      data: BAR_DATA.map(d => d.count),
+      backgroundColor: BAR_DATA.map(d => d.color + 'cc'),
+      borderColor: BAR_DATA.map(d => d.color),
+      borderWidth: 1,
+      borderRadius: 4,
+      borderSkipped: false
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0d1117',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        titleColor: '#f8fafc',
+        bodyColor: '#94a3b8',
+        padding: 10,
+        callbacks: {
+          label: ctx => ` ${ctx.raw.toLocaleString()} filings`,
+          title: ctx => {
+            const d = BAR_DATA[ctx[0].dataIndex];
+            return `ZIP ${d.zip} - ${d.borough.charAt(0)+d.borough.slice(1).toLowerCase()}`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { display: false },
+        ticks: {
+          color: '#64748b',
+          font: { size: 10 },
+          callback: function(val, idx) {
+            return BAR_DATA[idx].zip;
+          }
+        },
+        border: { color: 'rgba(255,255,255,0.05)' }
+      },
+      y: {
+        grid: { color: 'rgba(255,255,255,0.04)' },
+        ticks: { color: '#475569', font: { size: 10 }, callback: v => v.toLocaleString() },
+        border: { color: 'rgba(255,255,255,0.05)' }
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>
